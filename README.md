@@ -1,6 +1,6 @@
-# OpenONU・ZTE F7005MV3 云编译（每日同步 / Vantage / Release）
+# OpenONU・ZTE F7005MV3 云编译（每周六同步 / Vantage / Release）
 
-> 每天凌晨 **02:22（北京时间）** 同步 `OpenONU/OpenONU@main` 与 `anothaDev/luci-theme-vantage` 最新源码并编译 `zte_f7005mv3`，发行 Release 并更新 `CHANGELOG.md`。默认 Vantage、预留 Design，不使用编译缓存。
+> 每周六凌晨 **02:22（北京时间）** 同步 `OpenONU/OpenONU@main` 与 `anothaDev/luci-theme-vantage` 最新源码并编译 `zte_f7005mv3`，发行 Release 并更新 `CHANGELOG.md`。默认 Vantage、预留 Design，不使用编译缓存。
 >
 > 本仓库主要以作者本人自用为主，配置与固件按个人设备需求定制；他人使用时请核对机型（ZTE ZXHN F7005MV3 / ZX279133）与分区布局，酌情参考。
 
@@ -20,8 +20,8 @@
 
 ## 3. 触发与发行
 
-- **定时**：每天 **02:22（北京时间）**（`cron: 22 18 * * *`）自动同步最新上游并编译。
-- **手动**：**Actions → Build F7005MV3 (OpenONU daily / Vantage / Release) → Run workflow**；推送 `main` 的构建配置改动也会触发（日志提交不会）。
+- **定时**：每周六 **02:22（北京时间）**（`cron: 22 18 * * 5`，UTC 周五 18:22）自动同步最新上游并编译。
+- **手动**：**Actions → Build F7005MV3 (OpenONU weekly / Vantage / Release) → Run workflow**；推送 `main` 的构建配置改动也会触发（日志提交不会）。
 - 编译成功后**自动发行 GitHub Release**（标记 latest），Release 说明与 `CHANGELOG.md` 分别列出自上次构建以来 `OpenONU/OpenONU` 上游与 `anothaDev/luci-theme-vantage` 主题的提交变更，并更新 `configs/last-built.json` 作为下次日志起点。
 - 不使用 ccache / Actions 缓存，每次全量编译约 45～90 分钟，保证固件与上游最新状态一致。
 
@@ -34,7 +34,7 @@
 ## 4. 仓库结构
 
 ```
-.github/workflows/build-f7005mv3.yml   # 每日同步编译与发行 Release
+.github/workflows/build-f7005mv3.yml   # 每周六同步编译与发行 Release
 scripts/prepare-build-env.sh           # 装编译依赖（无 ccache）
 scripts/assemble-config.sh             # 拼装 .config
 scripts/collect-artifacts.sh           # 汇总产物
