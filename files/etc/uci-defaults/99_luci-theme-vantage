@@ -1,0 +1,19 @@
+#!/bin/sh
+# =============================================================================
+# 出厂默认主题：Vantage
+# Design、OpenONU 主题仍保留在固件中，可在「系统 → 语言和样式」里随时切换。
+# 文件名前缀 99_ 保证在 OpenONU 主题（99_luci-theme-openonu）、
+# Design 主题（30_luci-theme-design）之后执行，把默认主题最终切到 Vantage。
+# =============================================================================
+
+[ -x /usr/sbin/uci ] || exit 0
+
+# 兜底注册 Vantage 主题路径（luci.mk 安装时通常已注册）
+uci get luci.themes.Vantage >/dev/null 2>&1 || \
+    uci set luci.themes.Vantage='/luci-static/vantage'
+
+# 默认主题：Vantage
+uci set luci.main.mediaurlbase='/luci-static/vantage'
+uci commit luci
+
+exit 0

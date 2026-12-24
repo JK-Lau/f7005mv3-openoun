@@ -1,0 +1,221 @@
+name: Build F7005MV3 (OpenONU daily / Vantage / Release)
+
+run-name: F7005MV3 · OpenONU ${{ inputs.upstream_ref || 'main' }} · Vantage latest
+
+on:
+  schedule:
+    - cron: '22 18 * * *'   # 每天凌晨 02:22（北京时间，UTC+8）
+  workflow_dispatch:
+    inputs:
+      upstream_ref:
+        description: OpenONU 上游分支 / 标签 / SHA（默认 main 最新）
+        type: string
+        default: main
+      create_release:
+        description: 编译成功后发行 GitHub Release
+        type: boolean
+        default: true
+      check_only:
+        description: 仅校验配置，不下载源码、不编译
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    # 不含 CHANGELOG.md 与 configs/last-built.json，避免日志提交递归触发编译
+    paths:
+      - '.github/workflows/build-f7005mv3.yml'
+      - 'configs/**'
+      - '!configs/last-built.json'
+      - 'feeds.overlay.conf'
+      - 'files/**'
+      - 'scripts/prepare-build-env.sh'
+      - 'README.md'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: f7005mv3-openoun-daily
+  cancel-in-progress: false
+
+env:
+  UPSTREAM_REPO: https://github.com/OpenONU/OpenONU.git
+  UPSTREAM_GH_REPO: OpenONU/OpenONU
+  VANTAGE_GH_REPO: anothaDev/luci-theme-vantage
+  DESIGN_REF: js
+  SRC_DIR: ${{ github.workspace }}/openonu
+  BUILDER_DIR: ${{ github.workspace }}/builder
+  PROFILE: zte_f7005mv3
+  TZ: Asia/Shanghai
+  CREATE_RELEASE: ${{ github.event_name != 'workflow_dispatch' || inputs.create_release }}
+  CHECK_ONLY: ${{ github.event_name == 'workflow_dispatch' && inputs.check_only }}
+
+jobs:
+  build:
+    name: cloud-build F7005MV3
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout builder config
+        uses: actions/checkout@v4
+        with:
+          path: ${{ env.BUILDER_DIR }}
+
+      - name: Prepare host environment
+        run: bash ${{ env.BUILDER_DIR }}/scripts/prepare-build-env.sh
+
+      - name: Clone OpenONU upstream (latest)
+        id: upstream
+        run: |
+          set -euo pipefail
+          rm -rf "$SRC_DIR"
+          ref="${{ inputs.upstream_ref || 'main' }}"
+          git clone --depth 1 --branch "$ref" "$UPSTREAM_REPO" "$SRC_DIR" || \
+            git clone "$UPSTREAM_REPO" "$SRC_DIR"
+          cd "$SRC_DIR"
+          sha=$(git rev-parse HEAD)
+          short=$(git rev-parse --short HEAD)
+          date=$(git log -1 --pretty='%cs')
+          msg=$(git log -1 --pretty='%s')
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "UPSTREAM_SHA=${sha}" >> "$GITHUB_ENV"
+          echo "UPSTREAM_SHORT=${short}" >> "$GITHUB_ENV"
+          echo "UPSTREAM_DATE=${date}" >> "$GITHUB_ENV"
+          echo "UPSTREAM_MSG=${msg}" >> "$GITHUB_ENV"
+          echo "[INFO] upstream commit: ${sha} ${msg}"
+
+      - name: Clone Design theme (js/ucode) into package/
+        run: |
+          mkdir -p "$SRC_DIR/package"
+          git clone --depth 1 --branch "${DESIGN_REF}" \
+            https://github.com/0x676e67/luci-theme-design.git "$SRC_DIR/package/luci-theme-design"
+          echo "[INFO] design commit: $(git -C "$SRC_DIR/package/luci-theme-design" rev-parse HEAD)"
+
+      - name: Append vantage feed
+        run: |
+          cd "$SRC_DIR"
+          [ -f feeds.conf ] || cp feeds.conf.default feeds.conf
+          {
+            echo ""
+            echo "# ---- vantage (added by builder) ----"
+            grep -E '^src-' "$BUILDER_DIR/feeds.overlay.conf"
+          } >> feeds.conf
+          echo "[INFO] feeds.conf:"
+          cat feeds.conf
+
+      - name: Update & install feeds
+        working-directory: ${{ env.SRC_DIR }}
+        run: |
+          ./scripts/feeds update -a
+          python3 scripts/patch-feeds.py --strict
+          ./scripts/feeds update -i
+          ./scripts/feeds install -a
+
+      - name: Record Vantage theme version
+        id: vantage
+        run: |
+          set -euo pipefail
+          cd "$SRC_DIR/feeds/vantage"
+          sha=$(git rev-parse HEAD)
+          short=$(git rev-parse --short HEAD)
+          echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+          echo "short=${short}" >> "$GITHUB_OUTPUT"
+          echo "VANTAGE_SHA=${sha}" >> "$GITHUB_ENV"
+          echo "VANTAGE_SHORT=${short}" >> "$GITHUB_ENV"
+          echo "[INFO] vantage commit: ${sha}"
+
+      - name: Assemble .config
+        run: bash ${{ env.BUILDER_DIR }}/scripts/assemble-config.sh "$SRC_DIR" "$BUILDER_DIR"
+
+      - name: Apply rootfs overlay (default theme = Vantage)
+        run: |
+          mkdir -p "$SRC_DIR/files"
+          cp -rf "$BUILDER_DIR/files/." "$SRC_DIR/files/"
+
+      - name: Defconfig & sanity assertions
+        working-directory: ${{ env.SRC_DIR }}
+        run: |
+          make defconfig
+          echo "[INFO] check selected profile and packages:"
+          grep -E 'CONFIG_TARGET_DEVICE_zte_zx279133_DEVICE_zte_f7005mv3=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-theme-vantage=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-app-vantage=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-app-vantage-aps=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-app-vantage-traffic=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-app-vantage-tailscale=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-app-vantage-updater=y' .config
+          grep -E 'CONFIG_PACKAGE_luci-theme-design=y' .config
+
+      - name: Download source tarballs
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        working-directory: ${{ env.SRC_DIR }}
+        run: |
+          make download -j8 || make download -j1 V=s
+
+      - name: Compile (parallel; fallback to serial V=s)
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        working-directory: ${{ env.SRC_DIR }}
+        run: |
+          env -u CI -u GITHUB_ACTIONS make -j"$(nproc)" || {
+            echo "[WARN] parallel build failed, retry serial with V=s"
+            env -u CI -u GITHUB_ACTIONS make -j1 V=s
+          }
+
+      - name: Collect artifacts
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        run: bash ${{ env.BUILDER_DIR }}/scripts/collect-artifacts.sh "$SRC_DIR" "${{ env.BUILDER_DIR }}/release_out" "$PROFILE"
+
+      - name: Generate changelog & Release notes
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          UPSTREAM_GH_REPO: ${{ env.UPSTREAM_GH_REPO }}
+          UPSTREAM_SHA: ${{ steps.upstream.outputs.sha }}
+          UPSTREAM_SHORT: ${{ steps.upstream.outputs.short }}
+          UPSTREAM_DATE: ${{ env.UPSTREAM_DATE }}
+          UPSTREAM_MSG: ${{ env.UPSTREAM_MSG }}
+          VANTAGE_GH_REPO: ${{ env.VANTAGE_GH_REPO }}
+          VANTAGE_SHA: ${{ steps.vantage.outputs.sha }}
+          VANTAGE_SHORT: ${{ steps.vantage.outputs.short }}
+          NOTES_PATH: ${{ env.BUILDER_DIR }}/release-notes.md
+          CHANGELOG_PATH: ${{ env.BUILDER_DIR }}/CHANGELOG.md
+          LAST_BUILT_PATH: ${{ env.BUILDER_DIR }}/configs/last-built.json
+        run: python3 "$BUILDER_DIR/scripts/gen_changelog.py"
+
+      - name: Commit changelog & last-built record
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        working-directory: ${{ env.BUILDER_DIR }}
+        run: |
+          set -euo pipefail
+          git config user.name "f7005mv3-openoun-daily"
+          git config user.email "f7005mv3-openoun-daily@users.noreply.github.com"
+          git add CHANGELOG.md configs/last-built.json
+          if git diff --cached --quiet; then
+            echo "[i] no changelog changes"
+          else
+            git commit -m "chore: update changelog for OpenONU ${UPSTREAM_SHORT} / Vantage ${VANTAGE_SHORT}"
+            git fetch origin "${{ github.ref_name }}"
+            git rebase "origin/${{ github.ref_name }}" || { git rebase --abort; echo "::error::rebase failed"; exit 1; }
+            git push origin "HEAD:${{ github.ref_name }}"
+          fi
+
+      - name: Upload firmware artifact
+        if: ${{ env.CHECK_ONLY != 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: f7005mv3-openoun-vantage
+          path: ${{ env.BUILDER_DIR }}/release_out
+          retention-days: 14
+
+      - name: Publish GitHub Release
+        if: ${{ env.CREATE_RELEASE == 'true' && env.CHECK_ONLY != 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: f7005mv3-openoun-${{ env.UPSTREAM_SHORT }}-${{ github.run_number }}
+          name: OpenONU F7005MV3 Vantage · ${{ env.UPSTREAM_SHORT }} / Vantage ${{ env.VANTAGE_SHORT }}
+          body_path: ${{ env.BUILDER_DIR }}/release-notes.md
+          make_latest: true
+          files: ${{ env.BUILDER_DIR }}/release_out/*
+          fail_on_unmatched_files: true
