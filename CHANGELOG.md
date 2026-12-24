@@ -2,6 +2,16 @@
 
 > 自动记录每日构建对应的 `OpenONU/OpenONU` 上游与 `anothaDev/luci-theme-vantage` 主题提交变更。
 
+## 2026-12-24 · `3382c1d` / Vantage `ddccdf3` · OpenONU-3382c1d-Vantage-ddccdf3
+
+**OpenONU 上游**
+
+- 与上次构建一致，无新增提交。
+
+**Vantage 主题**
+
+- 与上次构建一致，无新增提交。
+
 ## 2026-12-24 · `3382c1d` / Vantage `ddccdf31` · OpenONU-3382c1d-Vantage-ddccdf31
 
 **OpenONU 上游**

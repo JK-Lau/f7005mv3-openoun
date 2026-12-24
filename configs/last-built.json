@@ -2,7 +2,7 @@
   "upstream_sha": "3382c1d48cdbc25c2eb84fd86a4d7ba9f71a0ca9",
   "upstream_short": "3382c1d",
   "vantage_sha": "ddccdf3108eebf44edc9e320734b8a24f5a98160",
-  "vantage_short": "ddccdf31",
-  "built_at": "2026-12-24T17:30:00+08:00",
-  "version": "OpenONU-3382c1d-Vantage-ddccdf31"
+  "vantage_short": "ddccdf3",
+  "built_at": "2026-12-24T23:04:19+08:00",
+  "version": "OpenONU-3382c1d-Vantage-ddccdf3"
 }
