@@ -1,8 +1,8 @@
 {
-  "upstream_sha": "cea63ed34bf36fa8cc8515897202a597d1831cfd",
-  "upstream_short": "cea63ed",
-  "vantage_sha": "ddccdf3108eebf44edc9e320734b8a24f5a98160",
-  "vantage_short": "ddccdf3",
-  "built_at": "2026-12-26T06:56:25+08:00",
-  "version": "OpenONU-cea63ed-Vantage-ddccdf3"
+  "upstream_sha": "aef5fc5599e4bac2e1719e279bd0cce956f18c8a",
+  "upstream_short": "aef5fc5",
+  "vantage_sha": "5acb19bf4b5caa53a0a5006a181ee060ce1bdd85",
+  "vantage_short": "5acb19b",
+  "built_at": "2027-01-02T05:23:56+08:00",
+  "version": "OpenONU-aef5fc5-Vantage-5acb19b"
 }
